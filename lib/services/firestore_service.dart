@@ -497,9 +497,12 @@ class FirestoreService {
     for (var i = 0; i < fotos.length; i++) {
       try {
         final bytes = await fotos[i].readAsBytes();
-        final nome = fotos[i].name
+        var nome = fotos[i].name
           .replaceAll(RegExp(r'[#?&%\s]'), '_')
           .replaceAll(RegExp(r'_+'), '_');
+        // Etapa 29.1: foto sem nome (no celular, a foto compactada chega sem nome) teria o
+        // mesmo caminho das outras e uma sobrescreveria a outra no Storage.
+        if (nome.isEmpty || nome == '.jpg') nome = 'foto_${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
         
         final Map<String, dynamic> requestBody = {
           'file': base64Encode(bytes),

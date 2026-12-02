@@ -15,22 +15,31 @@ class ImageService implements IImageService {
     int minWidth = 1024, // ✅ Adicionado
   }) async {
     final List<XFile> result = [];
+    // Etapa 29.1: nome único por foto (antes, duas fotos no mesmo milissegundo tinham o
+    // mesmo nome e uma sobrescrevia a outra no Storage).
+    final lote = DateTime.now().millisecondsSinceEpoch;
+    var i = 0;
 
     for (final xfile in images) {
+      i++;
       try {
         final file = File(xfile.path);
         final bytes = file.readAsBytesSync();
         final image = img.decodeImage(bytes);
 
-        if (image == null) continue;
+        if (image == null) {
+          result.add(xfile); // Etapa 29.1: não some com a foto que não deu para ler
+          continue;
+        }
 
         // Usa minWidth para redimensionar
-        final resized = img.copyResize(image, width: minWidth);
+        // Etapa 29.1: só reduz; foto menor que minWidth não é ampliada
+        final resized = image.width > minWidth ? img.copyResize(image, width: minWidth) : image;
         final encoded = img.encodeJpg(resized, quality: quality);
 
         final newXFile = XFile.fromData(
           encoded,
-          name: 'compressed_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          name: 'compressed_${lote}_$i.jpg',
           mimeType: 'image/jpeg',
         );
 

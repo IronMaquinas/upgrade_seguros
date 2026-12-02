@@ -2153,10 +2153,12 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                 // Botão para adicionar nova foto
                                 InkWell(
                                   onTap: () async {
-                                    final picked = await _picker.pickImage(source: ImageSource.gallery);
-                                    if (picked != null) {
+                                    // Etapa 29.1: várias fotos de uma vez, já compactadas (antes: uma por vez, sem compressão)
+                                    final picked = await _picker.pickMultiImage();
+                                    if (picked.isNotEmpty) {
+                                      final compactadas = await ImageService().compressImages(picked);
                                       setModalState(() {
-                                        _thirdPartyPhotos.add(picked);
+                                        _thirdPartyPhotos.addAll(compactadas);
                                       });
                                     }
                                   },
