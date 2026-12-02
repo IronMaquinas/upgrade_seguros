@@ -502,7 +502,10 @@ class FirestoreService {
           .replaceAll(RegExp(r'_+'), '_');
         // Etapa 29.1: foto sem nome (no celular, a foto compactada chega sem nome) teria o
         // mesmo caminho das outras e uma sobrescreveria a outra no Storage.
-        if (nome.isEmpty || nome == '.jpg') nome = 'foto_${DateTime.now().millisecondsSinceEpoch}_$i.jpg';
+        if (nome.isEmpty || nome == '.jpg') nome = 'foto.jpg';
+        // Etapa 29.2: prefixo único, como nas fotos de terceiros/transporte/veículos (UUID) —
+        // duas fotos com o mesmo nome nunca se sobrescrevem no Storage.
+        nome = '${const Uuid().v4().substring(0, 8)}_$nome';
         
         final Map<String, dynamic> requestBody = {
           'file': base64Encode(bytes),

@@ -23,6 +23,7 @@ import 'package:upgrade_seguros/widgets/terceiro_form.dart';
 import 'package:upgrade_seguros/widgets/lancamentos_widget.dart';
 import 'package:upgrade_seguros/services/employee_service.dart';
 import 'package:upgrade_seguros/services/image_service_web.dart';
+import 'package:upgrade_seguros/widgets/confirmar_exclusao.dart'; // Etapa 29.2
 import 'package:upgrade_seguros/services/pdf_services.dart';
 import 'package:upgrade_seguros/services/place_search_delegate.dart';
 import 'package:upgrade_seguros/utils/formatters.dart';
@@ -1689,6 +1690,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
     final _tp = TerceiroFormControllers.novo();
 
     final List<XFile> _thirdPartyPhotos = [];
+    int fotosPendentes = 0; // Etapa 29.2: fotos ainda sendo compactadas
     final List<XFile> _thirdPartyDocuments = [];
 
     final novoTerceiro = await showDialog<ThirdParty>(
@@ -1766,7 +1768,8 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                       ),
                                     ),
                                     GestureDetector(
-                                      onTap: () {
+                                      onTap: () async {
+                                        if (!await confirmarExclusao(context)) return; // Etapa 29.2
                                         setModalState(() {
                                           _thirdPartyPhotos.remove(photo);
                                         });
@@ -1781,13 +1784,19 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                     ),
                                   ],
                                 )),
+                                if (fotosPendentes > 0) FotosCarregando(pendentes: fotosPendentes),
                                 InkWell(
                                   onTap: () async {
-                                    final List<XFile>? pickedFiles = await _picker.pickMultiImage();
-                                    if (pickedFiles != null && pickedFiles.isNotEmpty) {
-                                      final compressedFiles = await ImageService().compressImages(pickedFiles);
+                                    // Etapa 29.2: cada foto aparece assim que fica pronta + "Carregando N fotos"
+                                    final picked = await _picker.pickMultiImage();
+                                    if (picked.isEmpty) return;
+                                    setModalState(() => fotosPendentes += picked.length);
+                                    for (final f in picked) {
+                                      final pronta = await ImageService().compressImages([f]);
+                                      if (!context.mounted) return;
                                       setModalState(() {
-                                        _thirdPartyPhotos.addAll(compressedFiles);
+                                        _thirdPartyPhotos.addAll(pronta);
+                                        fotosPendentes--;
                                       });
                                     }
                                   },
@@ -1817,7 +1826,8 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                               children: [
                                 ..._thirdPartyDocuments.map((file) => Chip(
                                   label: Text(file.name),
-                                  onDeleted: () {
+                                  onDeleted: () async {
+                                    if (!await confirmarExclusao(context, titulo: 'Remover documento', mensagem: 'Tem certeza que deseja excluir este documento?')) return; // Etapa 29.2
                                     setModalState(() {
                                       _thirdPartyDocuments.remove(file);
                                     });
@@ -1857,6 +1867,12 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                           ElevatedButton(
                             child: const Text('Adicionar'),
                             onPressed: () async {
+                              if (fotosPendentes > 0) { // Etapa 29.2: espera as fotos terminarem de carregar
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Aguarde as fotos terminarem de carregar.')),
+                                );
+                                return;
+                              }
                               if (_thirdPartyFormKey.currentState!.validate()) {
                                 // Mostra loading
                                 showDialog(
@@ -1985,6 +2001,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
 
     // Listas para gerenciar fotos e documentos
     List<XFile> _thirdPartyPhotos = [];
+    int fotosPendentes = 0; // Etapa 29.2: fotos ainda sendo compactadas
     List<PlatformFile> _thirdPartyDocuments = []; // Alterado para PlatformFile
     List<String> _photosToDelete = [];
     List<String> _documentsToDelete = [];
@@ -2129,7 +2146,8 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                               ),
                                       ),
                                       GestureDetector(
-                                        onTap: () {
+                                        onTap: () async {
+                                          if (!await confirmarExclusao(context)) return; // Etapa 29.2
                                           setModalState(() {
                                             if (isUrl) {
                                               _photosToDelete.add(photo.path);
@@ -2150,15 +2168,20 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                   );
                                 }),
                                 
+                                if (fotosPendentes > 0) FotosCarregando(pendentes: fotosPendentes),
                                 // Botão para adicionar nova foto
                                 InkWell(
                                   onTap: () async {
-                                    // Etapa 29.1: várias fotos de uma vez, já compactadas (antes: uma por vez, sem compressão)
+                                    // Etapa 29.2: cada foto aparece assim que fica pronta + "Carregando N fotos"
                                     final picked = await _picker.pickMultiImage();
-                                    if (picked.isNotEmpty) {
-                                      final compactadas = await ImageService().compressImages(picked);
+                                    if (picked.isEmpty) return;
+                                    setModalState(() => fotosPendentes += picked.length);
+                                    for (final f in picked) {
+                                      final pronta = await ImageService().compressImages([f]);
+                                      if (!context.mounted) return;
                                       setModalState(() {
-                                        _thirdPartyPhotos.addAll(compactadas);
+                                        _thirdPartyPhotos.addAll(pronta);
+                                        fotosPendentes--;
                                       });
                                     }
                                   },
@@ -2209,7 +2232,8 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                       ),
                                     ),
                                     deleteIcon: const Icon(Icons.close, size: 16),
-                                    onDeleted: () {
+                                    onDeleted: () async {
+                                      if (!await confirmarExclusao(context, titulo: 'Remover documento', mensagem: 'Tem certeza que deseja excluir este documento?')) return; // Etapa 29.2
                                       setModalState(() {
                                         if (isUrl) {
                                           _documentsToDelete.add(file.path!);
@@ -2255,6 +2279,12 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                           const SizedBox(width: 12),
                           ElevatedButton(
                             onPressed: () async {
+                              if (fotosPendentes > 0) { // Etapa 29.2: espera as fotos terminarem de carregar
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Aguarde as fotos terminarem de carregar.')),
+                                );
+                                return;
+                              }
                               if (_thirdPartyFormKey.currentState!.validate()) {
                                 // Mostrar loading durante o upload
                                 showDialog(
