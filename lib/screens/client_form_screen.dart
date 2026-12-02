@@ -44,6 +44,7 @@ import 'package:upgrade_seguros/widgets/campo_seguradora.dart'; // Etapa 20
 import 'package:upgrade_seguros/services/seguradoras_cadastradas.dart'; // Etapa 20
 import 'package:upgrade_seguros/services/plano_atual.dart'; // Etapa 23
 import 'package:upgrade_seguros/screens/meu_plano_screen.dart'; // Etapa 23
+import 'package:upgrade_seguros/widgets/confirmar_exclusao.dart'; // Etapa 30.1
 
 class ClientFormScreen extends StatefulWidget {
   final Client? clientToEdit;
@@ -252,6 +253,7 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
 
     // ✅ Lista de fotos locais (XFile)
     final List<XFile> _vehiclePhotos = List<XFile>.from(vehicleToEdit?.fotos ?? []);
+    int fotosPendentes = 0; // Etapa 30.1: fotos ainda sendo compactadas
 
   // ✅ Adiciona as fotos do Firestore como XFile (via download)
     if (vehicleToEdit?.fotosUrls != null) {
@@ -434,7 +436,8 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                               ),
                               // Botão de exclusão
                               GestureDetector(
-                                onTap: () {
+                                onTap: () async {
+                                  if (!await confirmarExclusao(context)) return; // Etapa 30.1
                                   setModalState(() {
                                     _vehiclePhotos.remove(photo);
                                   });
@@ -450,16 +453,22 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                             ],
                           )),
 
+                      if (fotosPendentes > 0) FotosCarregando(pendentes: fotosPendentes), // Etapa 30.1
                       // Botão para adicionar nova foto
                       InkWell(
                         onTap: () async {
+                          // Etapa 30.1: cada foto aparece assim que fica pronta + "Carregando N fotos"
                           final pickedList = await _picker.pickMultiImage();
-                            if (pickedList.isNotEmpty) {
-                              final compressedFiles = await ImageService().compressImages(pickedList);
-                              setModalState(() {
-                                _vehiclePhotos.addAll(compressedFiles);
-                              });
-                            }
+                          if (pickedList.isEmpty) return;
+                          setModalState(() => fotosPendentes += pickedList.length);
+                          for (final f in pickedList) {
+                            final pronta = await ImageService().compressImages([f]);
+                            if (!context.mounted) return;
+                            setModalState(() {
+                              _vehiclePhotos.addAll(pronta);
+                              fotosPendentes--;
+                            });
+                          }
                         },
                         child: Container(
                           width: 80,
@@ -476,6 +485,12 @@ class _ClientFormScreenState extends State<ClientFormScreen> {
                 const SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: () {
+                    if (fotosPendentes > 0) { // Etapa 30.1
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Aguarde as fotos terminarem de carregar.')),
+                      );
+                      return;
+                    }
                     if (marca.text.isEmpty || modelo.text.isEmpty || ano.text.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Preencha os campos obrigatórios')),

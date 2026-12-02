@@ -166,6 +166,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
   final AuthService _authService = AuthService();
   late Claim _currentClaim;
   bool _isLoading = false;
+  int _fotosSinistroPendentes = 0; // Etapa 30.1: fotos do sinistro ainda carregando
 
   static const STATUS_ABERTA = 'Aberta';
   static const STATUS_CONCLUIDA = 'Concluída';
@@ -944,6 +945,12 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
   }
 
   Future<void> _saveChanges() async {
+    if (_fotosSinistroPendentes > 0) { // Etapa 30.1: não salva com foto ainda subindo
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aguarde as fotos terminarem de carregar.')),
+      );
+      return;
+    }
     setState(() => _isLoading = true);
 
     final userId = _authService.getUserId();
@@ -1129,38 +1136,34 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
     final results = await ImagePicker().pickMultiImage();
     if (results.isEmpty) return;
 
-    setState(() => _isLoading = true);
-    try {
-      // ✅ Garante que o XFile tem path e name
-      final xfiles = results.map((result) {
-        return XFile(
+    // Etapa 30.1: sem tela inteira de "carregando" — cada foto aparece assim que sobe e o
+    // quadrado "Carregando N fotos" mostra quantas faltam (padrão do SaaS).
+    setState(() => _fotosSinistroPendentes += results.length);
+    var falhas = 0;
+    for (final result in results) {
+      try {
+        // ✅ Garante que o XFile tem path e name
+        final xf = XFile(
           result.path,
-          name: result.name.isNotEmpty
-              ? result.name
-              : 'foto_${DateTime.now().millisecondsSinceEpoch}.jpg',
+          name: result.name.isNotEmpty ? result.name : 'foto_${DateTime.now().millisecondsSinceEpoch}.jpg',
           mimeType: 'image/jpeg',
         );
-      }).toList();
-
-      // Etapa 12: mesma compressão das outras telas (1024 px, JPG 50).
-      // Antes a foto subia no tamanho original.
-      final comprimidas = await ImageService().compressImages(xfiles);
-      final urls = await _firestoreService.uploadSinistroFotos(
-        _currentClaim.numeroSinistro,
-        comprimidas,
-      );
-
-      if (urls.isNotEmpty) {
-        setState(() {
-          _currentClaim.fotosUrls.addAll(urls);
-        });
+        // Etapa 12: mesma compressão das outras telas (1024 px, JPG 50).
+        final comprimida = await ImageService().compressImages([xf]);
+        final urls = await _firestoreService.uploadSinistroFotos(_currentClaim.numeroSinistro, comprimida);
+        if (!mounted) return;
+        setState(() => _currentClaim.fotosUrls.addAll(urls));
+        if (urls.isEmpty) falhas++;
+      } catch (e) {
+        falhas++;
+      } finally {
+        if (mounted) setState(() => _fotosSinistroPendentes--);
       }
-    } catch (e) {
+    }
+    if (falhas > 0 && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao subir foto: $e')),
+        SnackBar(content: Text(falhas == 1 ? '1 foto não subiu. Tente de novo.' : '$falhas fotos não subiram. Tente de novo.')),
       );
-    } finally {
-      setState(() => _isLoading = false);
     }
   }
 
@@ -3955,7 +3958,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                   Wrap(
                                     spacing: 8,
                                     runSpacing: 8,
-                                    children: _currentClaim.fotosUrls.map((url) {
+                                    children: [..._currentClaim.fotosUrls.map((url) {
                                       final cleanedUrl = url.trim();
                                       return GestureDetector(
                                         onTap: () {
@@ -4006,7 +4009,11 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                           ),
                                         ),
                                       );
-                                    }).toList(),
+                                    }),
+                                    // Etapa 30.1: fotos ainda subindo
+                                    if (_fotosSinistroPendentes > 0)
+                                      FotosCarregando(pendentes: _fotosSinistroPendentes, tamanho: 100),
+                                    ],
                                   ),
                                   const SizedBox(height: 8),
                                   if (_isEditing)

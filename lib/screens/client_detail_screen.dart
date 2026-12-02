@@ -29,6 +29,7 @@ import '../screens/claim_detail_screen.dart';
 import 'package:upgrade_seguros/utils/arquivos.dart'; // Etapa 16c
 import 'package:upgrade_seguros/utils/videos.dart' show Videos; // Etapa 16c (bucket)
 import 'package:upgrade_seguros/services/empresa_atual.dart'; // Etapa 16c
+import 'package:upgrade_seguros/widgets/confirmar_exclusao.dart'; // Etapa 30.1
 
 class ClientDetailScreen extends StatefulWidget {
   final Client client;
@@ -228,6 +229,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     // ✅ Mantém as URLs existentes
     final List<String> _fotosUrls = List<String>.from(vehicle.fotosUrls ?? []);
     final List<XFile> _newPhotos = [];
+    int fotosPendentes = 0; // Etapa 30.1: fotos ainda sendo compactadas
     final ImagePicker _picker = ImagePicker();
 
     final result = await showModalBottomSheet(
@@ -294,7 +296,8 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                                 ),
                               ),
                               GestureDetector(
-                                onTap: () {
+                                onTap: () async {
+                                  if (!await confirmarExclusao(context)) return; // Etapa 30.1
                                   setModalState(() {
                                     _newPhotos.remove(photo);
                                   });
@@ -310,17 +313,21 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                             ],
                           )),
 
+                      if (fotosPendentes > 0) FotosCarregando(pendentes: fotosPendentes), // Etapa 30.1
                       // Botão de adicionar
                       InkWell(
                         onTap: () async {
-                          final picked = await _picker.pickImage(source: ImageSource.gallery);
-                          if (picked != null) {
-                            final compressedFiles = await ImageService().compressImages([picked]);
-                            if (compressedFiles.isNotEmpty) {
-                              setModalState(() {
-                                _newPhotos.add(compressedFiles.first);
-                              });
-                            }
+                          // Etapa 30.1: várias de uma vez; cada foto aparece assim que fica pronta
+                          final picked = await _picker.pickMultiImage();
+                          if (picked.isEmpty) return;
+                          setModalState(() => fotosPendentes += picked.length);
+                          for (final f in picked) {
+                            final pronta = await ImageService().compressImages([f]);
+                            if (!context.mounted) return;
+                            setModalState(() {
+                              _newPhotos.addAll(pronta);
+                              fotosPendentes--;
+                            });
                           }
                         },
                         child: Container(
@@ -338,6 +345,12 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                   const SizedBox(height: 24),
                   ElevatedButton(
                     onPressed: () async {
+                      if (fotosPendentes > 0) { // Etapa 30.1
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Aguarde as fotos terminarem de carregar.')),
+                        );
+                        return;
+                      }
                       // ✅ Upload das novas fotos
                       if (_newPhotos.isNotEmpty) {
                         final newUrls = await _firestoreService.uploadVehiclePhotos(
