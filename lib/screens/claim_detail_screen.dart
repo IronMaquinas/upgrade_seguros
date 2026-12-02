@@ -2622,11 +2622,38 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
           color: roxo,
           children: [
             if ((tp.registroSeguradoraTerceiro ?? '').isNotEmpty) ...[
+              // Etapa 30.2: o amarelo era fundo da LETRA e cobria o destaque da seleção (parecia
+              // que não dava para selecionar). Agora o amarelo é da caixa + botão copiar.
               const Text('Nº do registro na seguradora do terceiro',
                   style: TextStyle(fontSize: 11, color: Colors.grey)),
-              SelectableText(
-                tp.registroSeguradoraTerceiro!,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, backgroundColor: Colors.yellow.shade100),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.yellow.shade100,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: SelectableText(
+                        tp.registroSeguradoraTerceiro!,
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Copiar número',
+                    icon: const Icon(Icons.copy, size: 16),
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: tp.registroSeguradoraTerceiro!.trim()));
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Número copiado'), duration: Duration(seconds: 2)),
+                      );
+                    },
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
             ],
