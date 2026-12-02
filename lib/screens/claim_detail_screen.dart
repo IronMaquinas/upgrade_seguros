@@ -70,6 +70,9 @@ class SectionCard extends StatelessWidget {
   final IconData icon;
   final Color color;
   final Widget child;
+  /// Etapa 30: visual da abertura do sinistro (barra colorida à esquerda, sem fundo no
+  /// cabeçalho). Só o detalhe do sinistro em modo leitura usa; o padrão continua o antigo.
+  final bool estiloPlanilha;
 
   const SectionCard({
     super.key,
@@ -77,10 +80,46 @@ class SectionCard extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.child,
+    this.estiloPlanilha = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (estiloPlanilha) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(10),
+          border: Border(left: BorderSide(color: color, width: 4)),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 6, offset: const Offset(0, 2)),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Icon(icon, color: color, size: 18),
+                  const SizedBox(width: 10),
+                  Flexible(
+                    child: Text(
+                      title,
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: color, letterSpacing: 0.3),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(padding: const EdgeInsets.all(16), child: child),
+          ],
+        ),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -2427,24 +2466,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
   Widget _infoItem(String label, String? value) {
     return Padding(
       padding: const EdgeInsets.only(right: 12), // 👈 IMPORTANTE
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: Colors.grey[500],
-            ),
-          ),
-          Text(
-            value ?? '-',
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
+      child: _campoLeitura(label, value), // Etapa 30
     );
   }
 
@@ -2687,6 +2709,32 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
     required Color color,
     required List<Widget> children,
   }) {
+    // Etapa 30: na leitura, o mesmo desenho dos subtítulos da abertura (ícone + título na
+    // cor do grupo, sem caixa colorida em volta).
+    if (!_isEditing) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: SelectableText(
+                    title,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
@@ -2718,26 +2766,42 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
     );
   }
 
-  Widget buildField(String label, String value) {
-    return Column(
+  // Etapa 30: campo em modo leitura com o visual da abertura — rótulo em cima e valor
+  // numa caixa cinza (selecionável para copiar).
+  Widget _campoLeitura(String label, String? value) {
+    final vazio = value == null || value.trim().isEmpty;
+    // 5 px de cada lado = 10 px entre caixas lado a lado (mesmo espaço da abertura)
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        SelectableText(
+        Text(
           label,
-          style: TextStyle(
-            fontSize: 11,
-            color: Colors.grey[500],
-          ),
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey.shade600, letterSpacing: 0.2),
         ),
-        SelectableText(
-          value.isEmpty ? '-' : value,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
+        const SizedBox(height: 4),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8F9FB),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: Colors.grey.shade300, width: 0.8),
+          ),
+          child: SelectableText(
+            vazio ? '-' : value,
+            style: TextStyle(fontSize: 13, color: vazio ? Colors.grey.shade400 : const Color(0xFF1A1A2E)),
           ),
         ),
       ],
+      ),
     );
+  }
+
+  Widget buildField(String label, String value) {
+    return _campoLeitura(label, value);
   }
 
   // Widget para editar os campos
@@ -2764,25 +2828,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            color: Colors.grey[500],
-          ),
-        ),
-        SelectableText(
-          (value == null || value.isEmpty) ? '-' : value,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          ),
-        ),
-      ],
-    );
+    return _campoLeitura(label, value); // Etapa 30
   }
 
   // 🆕 Widget para dropdown de ramo (com todas as opções)
@@ -2965,6 +3011,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,  // ✨ ADICIONE ESTA LINHA
                           children: [
                             SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                               title: 'Sinistro',
                               icon: Icons.description_outlined,
                               color: const Color(0xFF1565C0),
@@ -4046,6 +4093,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                             // 👥 TERCEIROS
                             const Divider(height: 30),
                             SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                               title: 'Terceiros Envolvidos',
                               icon: Icons.people_outline,
                               color: const Color(0xFF6A1B9A),
@@ -4281,6 +4329,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                             // 💰 VALORES DO SINISTRO (Etapa 02)
                             const Divider(height: 30),
                             SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                               title: 'Valores do Sinistro',
                               icon: Icons.payments_outlined,
                               color: const Color(0xFF2E7D32),
@@ -4295,6 +4344,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                             if (_currentClaim.danoscorporais.isNotEmpty) ...[
                               const Divider(height: 30),
                               SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                                 title: 'Danos Corporais',
                                 icon: Icons.medical_information_outlined,
                                 color: const Color(0xFFD32F2F),
@@ -4488,6 +4538,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                             if (_currentClaim.danosmateriais.isNotEmpty) ...[
                               const Divider(height: 30),
                               SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                                 title: 'Danos Materiais',
                                 icon: Icons.home_outlined,
                                 color: const Color(0xFFF57F17),
@@ -4689,6 +4740,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                             const SizedBox(height: 24),
                             // 📝 ANOTAÇÕES
                             SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                               title: 'Anotações',
                               icon: Icons.note_alt_outlined,
                               color: Colors.grey,
@@ -4702,6 +4754,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                             ),
                             // ✅ TAREFAS
                             SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                               title: 'Lista de Tarefas',
                               icon: Icons.checklist,
                               color: Colors.orange,
@@ -4719,6 +4772,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                             ),
                             // 🔧 OFICINAS
                             SectionCard(
+                              estiloPlanilha: !_isEditing, // Etapa 30
                               title: 'Oficinas Envolvidas',
                               icon: Icons.build,
                               color: Colors.blue,
