@@ -289,7 +289,7 @@ class _TerceiroIdentificacaoFormState extends State<TerceiroIdentificacaoForm> {
           filhos: [
             _linha([
               _campo('nome', 'Nome do proprietário', validator: obrigatorio),
-              _campo('cpf', 'CPF / CNPJ', formatters: [BRFormatters.cpfCnpjFormatter], teclado: TextInputType.number),
+              _campo('cpf', 'CPF / CNPJ', formatters: [BRFormatters.cpfCnpjFormatter], teclado: TextInputType.number, validator: obrigatorio), // Etapa 29: obrigatório
             ]),
             _linha([
               _campo('telefone', 'Telefone', formatters: [BRFormatters.telefoneFormatter], teclado: TextInputType.phone),
@@ -307,7 +307,7 @@ class _TerceiroIdentificacaoFormState extends State<TerceiroIdentificacaoForm> {
                   suffixIcon: widget.onBuscarEndereco != null ? const Icon(Icons.search) : null,
                 ),
                 onTap: widget.onBuscarEndereco,
-                validator: obrigatorio,
+                // Etapa 29: endereço opcional (obrigatórios: só nome e CPF/CNPJ)
               ),
             ),
             _subtitulo(Icons.directions_car_outlined, 'Veículo'),

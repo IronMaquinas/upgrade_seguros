@@ -171,6 +171,10 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
 
   // Edição dos valores
   bool _isEditing = false;
+
+  /// Etapa 29: "Adicionar Terceiro" aparece já na visualização (o terceiro é salvo na hora,
+  /// sem depender do "Salvar"); só não aparece para quem não pode editar.
+  bool get _podeAdicionarTerceiro => _authService.getUserId() != 'anonymous_user';
   late TextEditingController _valorTotalSinistroController;
 
   final NumberFormat decimalFormat = NumberFormat.decimalPattern('pt_BR');
@@ -4035,7 +4039,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                               fontStyle: FontStyle.italic,
                                             ),
                                           ),
-                                          if (_isEditing) ...[
+                                          if (_podeAdicionarTerceiro) ...[ // Etapa 29: também fora do modo Editar
                                             const SizedBox(height: 16),
                                             ElevatedButton.icon(
                                               style: ElevatedButton.styleFrom(
@@ -4224,7 +4228,7 @@ class _ClaimDetailScreenState extends State<ClaimDetailScreen> {
                                       ),
                                     )),
                                     const SizedBox(height: 8),
-                                    if (_isEditing)
+                                    if (_podeAdicionarTerceiro) // Etapa 29: também fora do modo Editar
                                       ElevatedButton.icon(
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: Colors.blue,

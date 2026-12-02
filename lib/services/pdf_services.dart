@@ -11,6 +11,7 @@ import '../models/client_model.dart';
 import '../models/third_party_model.dart';
 import '../models/lancamento_model.dart';
 import 'marca_pdf.dart';
+import '../utils/formatters.dart';
 
 class PdfService {
   // ── Paleta de Cores (conforme projeto) ──────────────────────────────────
@@ -236,7 +237,7 @@ class PdfService {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(
-                          'Número de Controle',
+                          'Nº do sinistro na seguradora (segurado)',
                           style: pw.TextStyle(
                             fontSize: 9,
                             color: _colorGray,
@@ -325,7 +326,7 @@ class PdfService {
                         children: [
                           pw.Text('CNPJ/CPF', style: _labelStyle()),
                           pw.SizedBox(height: 2),
-                          pw.Text(client.cnpjCpf, style: _valueStyle()),
+                          pw.Text(_doc(client.cnpjCpf), style: _valueStyle()),
                         ],
                       ),
                     ],
@@ -643,7 +644,7 @@ class PdfService {
         claim.veiculoSelecionado != null) {
       final v = claim.veiculoSelecionado!;
       final titulo = ramo == 'Civil Ônibus (RCO)' ? 'Dados do Veículo (RCO)' : 'Informações do Veículo';
-      return _buildInfoSectionWrapper(titulo, _buildVehicleRows(v));
+      return _buildInfoSectionWrapper(titulo, _buildVehicleRows(v, claim));
     }
 
     // ── Máquinas ───────────────────────────────────────────────────────────
@@ -673,7 +674,7 @@ class PdfService {
       final l = claim.life!;
       return _buildInfoSectionWrapper('Informações da Vida Segurada', [
         _buildTableRow('Nome do Segurado', l.nomeSegurado),
-        _buildTableRow('CPF', l.cpfSegurado),
+        _buildTableRow('CPF', _doc(l.cpfSegurado)),
         _buildTableRow('Idade', l.idadeSegurado.toString()),
         _buildTableRow('Causa', l.causaMorte),
         _buildTableRow('Parentesco', l.parentesco ?? ''),
@@ -729,7 +730,7 @@ class PdfService {
     final rows = <pw.TableRow>[];
     final fields = [
       ('Motorista', t.nomeMotorista ?? ''),
-      ('CPF', t.cpfMotorista ?? ''),
+      ('CPF', _doc(t.cpfMotorista)),
       ('Placa Cavalo', t.placaCavalo ?? ''),
       ('Placa Carreta', t.placaCarreta ?? ''),
       ('Reguladora', t.reguladora ?? ''),
@@ -775,15 +776,24 @@ class PdfService {
     return rows;
   }
 
-  List<pw.TableRow> _buildVehicleRows(dynamic v) {
+  List<pw.TableRow> _buildVehicleRows(dynamic v, Claim claim) {
     final rows = <pw.TableRow>[];
-    final fields = [
+    final fields = <(String, String)>[
       ('Placa', v.placa ?? ''),
       ('Chassi', v.chassi ?? ''),
       ('Marca', v.marca ?? ''),
       ('Modelo', v.modelo ?? ''),
       ('Cor', v.cor ?? ''),
       ('Ano Fab. / Modelo', '${v.ano ?? ""} / ${v.anomodelo ?? ""}'),
+      // Etapa 29: proprietário (CRLV), condutor e contato do sinistro, com CPF/CNPJ formatado
+      ('Proprietário legal (CRLV)', v.nomeCondutor ?? ''),
+      ('CPF / CNPJ do proprietário', _doc(v.cpfCondutor)),
+      ('Condutor do veículo', v.nomeCondutorMotorista ?? ''),
+      ('CPF do condutor', _doc(v.cpfCondutorMotorista)),
+      ('CNH do condutor', v.cnhCondutorMotorista ?? ''),
+      ('', ''),
+      ('Contato do sinistro', claim.nomeContatoSinistro ?? ''),
+      ('Telefone do contato', claim.telefoneContatoSinistro ?? ''),
     ];
 
     for (int i = 0; i < fields.length; i += 2) {
@@ -824,8 +834,12 @@ class PdfService {
 
   // Etapa 02: terceiro agrupado por personagem (proprietário / motorista /
   // contato / sinistro do terceiro) + valor pago a ele.
-  pw.Widget _grupoPdf(String titulo, List<List<String>> pares) {
-    final validos = pares.where((p) => p[1].trim().isNotEmpty).toList();
+  /// Etapa 29: CPF/CNPJ sempre com máscara no PDF (vazio continua vazio).
+  static String _doc(String? v) =>
+      (v == null || v.trim().isEmpty) ? '' : BRFormatters.formatarCpfOuCnpj(v.trim());
+
+  pw.Widget _grupoPdf(String titulo, List<List<String>> pares, {bool mostrarVazios = false}) {
+    final validos = mostrarVazios ? pares : pares.where((p) => p[1].trim().isNotEmpty).toList();
     if (validos.isEmpty) return pw.SizedBox();
     return pw.Padding(
       padding: const pw.EdgeInsets.only(top: 6),
@@ -891,7 +905,7 @@ class PdfService {
           ),
           _grupoPdf('Proprietário do veículo (CRLV)', [
             ['Nome', tp.nome],
-            ['CPF/CNPJ', tp.cpf],
+            ['CPF/CNPJ', _doc(tp.cpf)],
             ['Telefone', tp.contato],
             ['E-mail', tp.email],
             ['Endereço', tp.enderecoTerceiro],
@@ -905,7 +919,7 @@ class PdfService {
           else
             _grupoPdf('Motorista', [
               ['Nome', tp.nomeMotorista],
-              ['CPF', tp.cpfMotorista],
+              ['CPF', _doc(tp.cpfMotorista)],
               ['CNH', tp.cnhMotorista],
               ['Telefone', tp.telefoneMotorista],
               ['E-mail', tp.emailMotorista],
@@ -914,8 +928,14 @@ class PdfService {
             ['Nome', tp.nomeContatoTerceiro ?? ''],
             ['Telefone', tp.telefoneContatoTerceiro ?? ''],
           ]),
+          // Etapa 29: o nº do sinistro do terceiro aparece sempre (em branco se não houver)
           _grupoPdf('Sinistro do terceiro', [
-            ['Registro na seguradora', tp.registroSeguradoraTerceiro ?? ''],
+            ['Nº do sinistro na seguradora do terceiro',
+                (tp.registroSeguradoraTerceiro ?? '').trim().isNotEmpty
+                    ? tp.registroSeguradoraTerceiro!.trim()
+                    : tp.numeroSinistroTerceiro.trim()],
+          ], mostrarVazios: true),
+          _grupoPdf('Relato do terceiro', [
             ['Relato', tp.relato],
           ]),
           if (fotos != null) ...[
